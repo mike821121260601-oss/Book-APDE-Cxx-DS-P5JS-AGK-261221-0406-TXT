@@ -1,0 +1,1594 @@
+         
+ВЕЛИКИЙ ДОВІДНИК: 2D/3D-ГРАФІКА ТА ШАХОВИЙ ПЕРЕБІР У C++/SDL2/SDL3, PROCESSING/APDE, AGK BASIC, P5.JS, DROIDSCRIPT, PROCESSING.JS
+==============================================================================
+
+
+Документ про все, що ти перелічив: усі команди, приклади запису, як малювати 2D і 3D, як писати перебір (як ходить фігура / пошук ходів) і які типи даних найшвидші — спочатку найшвидші.
+
+Позначки: → = «перетворюється/дає», ★ = важливе, ⚠ = типовa помилка.
+
+---
+
+
+ЧАСТИНА 0. ТИПИ ДАНИХ: ВІД НАЙШВИДШИХ ДО НАЙПОВІЛЬНІШИХ
+=======================================================
+
+
+Швидкість = розмір типу в пам'яті + локальність (кєш) + вартість операцій. Для шахового перебору (ціле число + масиви) найшвидше — це цілі числа і типізовані масиви.
+
+
+0.1. ЗАГАЛЬНИЙ ПОРЯДОК (НАЙШВИДШІ ПЕРШИМИ)
+==========================================
+
+
+1. Бітові цілі 32/64 біт (uint64_t, int32_t) — найшвидші для логіки дошки (бітові дошки).
+2. 32-бітне ціле (int, int32_t) — «золота середина».
+3. 16/8-бітне ціле (int16_t, int8_t, uint8_t, char) — така сама швидкість, але є ризик переповнення.
+4. float (32 біт) — дуже швидкий на сучасному FPU.
+5. double (64 біт) — трохи повільніший (у JS — це єдиний Number).
+6. Вказівник/посилання — дешево.
+7. Проста структура/клас (POD) — ціна у копіюванні.
+8. Об'єкти/хеш-таблиці (HashMap, Object) — повільно.
+9. Рядки (String) — найповільніше.
+
+
+0.2. C++ — ТИПИ ВІД НАЙШВИДШИХ
+==============================
+
+
+Ранг | Тип | Байт | Приклад
+------------------------------------------------------------
+1 | uint64_t | 8 | uint64_t bb = 0xFF00FF00ULL; (бітова дошка)
+2 | int32_t / int | 4 | int32_t sq = 12;
+3 | uint32_t | 4 | uint32_t m = 1u<<5;
+4 | int16_t/uint16_t | 2 | int16_t v = 32000;
+5 | int8_t/uint8_t/char | 1 | uint8_t piece = 3;
+6 | bool | 1 | bool ok = true;
+7 | float | 4 | float x = 1.5f;
+8 | double | 8 | double d = 3.14159;
+9 | struct (POD) | — | struct Sqr{int p;};
+10 | std::array<T,N> | — | std::array<int,64> b{};
+11 | T[] (сирий масив) | — | int b[64];
+12 | std::vector<T> | — | std::vector<int> v;
+13 | std::string | — | std::string s = "e4";
+
+★ Для перебору найкраще: uint64_t бітові дошки або int8_t board[64], а глибину рекурсії — int.
+
+
+0.3. JAVA / PROCESSING (APDE) — ТИПИ ВІД НАЙШВИДШИХ
+===================================================
+
+
+Ранг | Тип | Байт | Приклад
+------------------------------------------------------------
+1 | int | 4 | int sq = 12;
+2 | char | 2 | char c = 'e';
+3 | short | 2 | short v = 32000;
+4 | byte | 1 | byte p = 3;
+5 | boolean | 1 | boolean ok = true;
+6 | float | 4 | float x = 1.5f;
+7 | long | 8 | long depth = 5L;
+8 | double | 8 | double d = 3.14;
+9 | int[] (масив) | — | int[] b = new int[64];
+10 | PVector | — | PVector v = new PVector(0,0,0);
+11 | ArrayList<Integer> | — | (боксинг → повільно)
+12 | String | — | String s = "e4";
+
+⚠ ArrayList<Integer> боксить кожне число в об'єкт — для перебору завжди використовуй int[].
+
+
+0.4. JAVASCRIPT (P5.JS, DROIDSCRIPT, PROCESSING.JS) — ТИПИ ВІД НАЙШВИДШИХ
+=========================================================================
+
+
+Ранг | Тип | Байт | Приклад
+------------------------------------------------------------
+1 | Int32Array | 4 | const b = new Int32Array(64);
+2 | Uint32Array | 4 | const m = new Uint32Array(64);
+3 | Int16Array/Uint16Array | 2 | new Int16Array(64)
+4 | Int8Array/Uint8Array | 1 | new Int8Array(64)
+5 | Float32Array | 4 | new Float32Array(64)
+6 | Float64Array | 8 | new Float64Array(64)
+7 | Number (double) | 8 | let n = 12;
+8 | Array чисел (SMI) | — | let a = [1,2,3];
+9 | Array мішаний | — | (сповільнює)
+10 | BigInt | — | let z = 1n; (повільно)
+11 | Object/String | — | (найповільніше)
+
+★ Int32Array — найшвидший загальний вибір для шахової дошки в JS. Він зберігає цілі як 32-бітні (як int у C++/Java) і не має боксингy.
+
+
+0.5. AGK BASIC — ТИПИ ВІД НАЙШВИДШИХ
+====================================
+
+
+Ранг | Тип | Приклад
+------------------------------------------------------------
+1 | integer | x as integer = 12
+2 | float (real) | f as float = 1.5
+3 | byte | b as byte = 3
+4 | string | s as string = "e4"
+5 | масив 1D | dim a[64] as integer
+6 | масив 2D | dim a[8,8] as integer
+
+★ AGK BASIC — інтерпретований/компільований у bytecode, тому будь-який тип тут повільніший за той самий тип у C++/Java. Для перебору використовуй integer масиви.
+
+
+0.6. ШВИДКЕ ПРАВИЛО ВИБОРУ
+==========================
+
+
+Логіка дошки / біти  ->  uint64_t (C++) або Int32Array (JS) або int (Java)
+Координати/глибина   ->  int (C++/Java) або Number (JS)
+Дрібні поля 0..255   ->  uint8_t / byte / Int8Array / Uint8Array
+Кольори 0..1         ->  float / Float32Array
+Ніколи для перебору  ->  String, Object, HashMap, ArrayList<Integer>, BigInt
+
+---
+
+
+ЧАСТИНА 1. C++ + SDL2 + SDL3
+============================
+
+
+1.1. КАРКАС ПРОГРАМИ C++
+========================
+
+
+cpp
+#include <iostream>   // std::cout
+#include <cstdint>    // int32_t, uint64_t
+#include <cmath>      // sqrt, sin
+using namespace std;
+
+int main(int argc, char argv){
+    cout << "Привіт\n";
+    return 0;
+}
+
+Компіляція:
+g++ -O2 -std=c++17 prog.cpp -o prog        # без SDL
+g++ -O2 prog.cpp -o prog sdl2-config --cflags --libs   # SDL2
+g++ -O2 prog.cpp -o prog pkg-config --cflags --libs sdl3  # SDL3
+
+## 1.2. Типи та оператори (як записувати)
+
+cpp
+int      a = 10;          // ціле
+float    f = 1.5f;        // 32-біт з плаваючою
+ double  d = 3.14159;      // 64-біт
+bool     ok = true;
+char     c = 'e';
+uint8_t  b = 200;         // 0..255
+uint64_t bb = 0x000000000000FF00ULL;  // бітова дошка
+
+// арифметика
+x = x + 1;  x += 1;  x++;      // три однакові записи
+y -= 2;  y *= 3;  z /= 4;  m %= 5;   // Mod залишок
+n <<= 1;  n >>= 2;               // бітові зсуви
+n &= mask;  n |= flag;  n ^= bit; // AND OR XOR
+
+// порівняння та логіка
+if(a > 0 && b < 10 || ok){ /* ... */ }
+bool same = (a == b);  bool diff = (a != b);
+
+
+1.3. КЕРУЮЧІ КОНСТРУКЦІЇ
+========================
+
+
+cpp
+if(x > 0){ ... } else if(x == 0){ ... } else { ... }
+
+while(x > 0){ x--; }
+
+do { x++; } while(x < 10);
+
+for(int i = 0; i < 8; i++){ /* i = 0..7 */ }
+for(int i = 7; i >= 0; i--){ /* назад */ }
+
+for(int sq : board){ /* range-for */ }
+
+switch(piece){
+  case 1: /* пішак */ break;
+  case 2: /* кінь  */ break;
+  default: break;
+}
+
+## 1.4. Функції та рекурсія
+
+cpp
+int add(int a,int b){ return a + b; }
+long long perft(int depth);      // прототип
+
+u_int64 popcount(uint64_t x){ int n=0; while(x){ n += x&1; x >>= 1; } return n; }
+
+
+1.5. МАСИВИ, СТРУКТУРИ, ВКАЗІВНИКИ
+==================================
+
+
+cpp
+int board[64];                    // сирий масив
+std::array<int8_t,64> b{};        // STL-масив
+std::vector<int> moves;           // динамічний
+moves.push_back(1234);
+
+struct Move { int from, to, promo; };
+Move m{ 52, 36, 0 };
+
+int* p = board;                   // вказівник
+int& r = board[0];                // посилання
+
+## 1.6. SDL2 — повний набір команд
+
+### Ініціалізація / життєвий цикл
+cpp
+SDL_Init(SDL_INIT_VIDEO);                 // + SDL_INIT_AUDIO, SDL_INIT_EVENTS
+SDL_Window*   win = SDL_CreateWindow("Title", x, y, w, h, SDL_WINDOW_SHOWN);
+SDL_Renderer* ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+SDL_Texture*  tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+SDL_Quit();                               // у кінці
+SDL_DestroyTexture(tex); SDL_DestroyRenderer(ren); SDL_DestroyWindow(win);
+
+
+Малювання (renderer)
+--------------------
+
+cpp
+SDL_SetRenderDrawColor(ren, r, g, b, a);  // колір 0..255
+SDL_RenderClear(ren);                     // очистити
+SDL_RenderDrawPoint(ren, x, y);
+SDL_RenderDrawLine(ren, x1, y1, x2, y2);
+SDL_Rect rc = { x, y, w, h };
+SDL_RenderDrawRect(ren, &rc);             // контур
+SDL_RenderFillRect(ren, &rc);             // залитий
+SDL_RenderCopy(ren, tex, &src, &dst);     // намалювати текстуру
+SDL_RenderPresent(ren);                   // показати кадр
+
+### Текстури / поверхні / зображення
+cpp
+SDL_Surface* img = SDL_LoadBMP("piece.bmp");
+SDL_Texture* t  = SDL_CreateTextureFromSurface(ren, img);
+SDL_UpdateTexture(tex, NULL, pixels, pitch);  // pixels = масив ARGB
+SDL_setTextureAlphaMod / SDL_SetTextureColorMod(t, r,g,b);
+
+
+Події / ввід
+------------
+
+cpp
+SDL_Event e;
+while(SDL_PollEvent(&e)){
+   if(e.type == SDL_QUIT)                 run = false;
+   if(e.type == SDL_KEYDOWN)              { /* e.key.keysym.sym */ }
+   if(e.type == SDL_MOUSEBUTTONDOWN)      { /* e.button.x, e.button.y */ }
+   if(e.type == SDL_MOUSEMOTION)          { /* e.motion.x, e.motion.y */ }
+}
+
+### Час
+cpp
+Uint32 t0 = SDL_GetTicks();   // мс від старту
+SDL_Delay(16);                // ≈ 60 FPS
+
+
+Додатки: `SDL_image` (PNG/JPG), `SDL_ttf` (текст), `SDL_mixer` (звук), `SDL_net`.
+------------------------------------------------------------------------------
+
+
+🧩 Приклад: вікно + шахівниця 2D (SDL2)
+--------------------------------------
+
+cpp
+#include <SDL2/SDL.h>
+int main(int, char){
+    SDL_Init(SDL_INIT_VIDEO);
+    SDL_Window* win = SDL_CreateWindow("Chess 2D", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 640, 640, 0);
+    SDL_Renderer* ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
+    bool run = true; SDL_Event e;
+    while(run){
+        while(SDL_PollEvent(&e)){ if(e.type==SDL_QUIT) run=false; }
+        SDL_SetRenderDrawColor(ren, 30, 30, 40, 255);
+        SDL_RenderClear(ren);
+        for(int r=0;r<8;r++) for(int c=0;c<8;c++){
+            SDL_Rect sq = { c*80, r*80, 80, 80 };
+            if((r+c)&1) SDL_SetRenderDrawColor(ren,190,190,205,255);
+            else        SDL_SetRenderDrawColor(ren, 70, 70, 95,255);
+            SDL_RenderFillRect(ren,&sq);
+        }
+        SDL_RenderPresent(ren);
+        SDL_Delay(16);
+    }
+    SDL_DestroyRenderer(ren); SDL_DestroyWindow(win); SDL_Quit();
+    return 0;
+}
+
+### 🧩 3D у SDL2
+SDL2 сам 3D не малює. Для 3D:
+cpp
+SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+SDL_Window* win = SDL_CreateWindow("3D", 0,0, 800,600, SDL_WINDOW_OPENGL);
+SDL_GLContext gl = SDL_GL_CreateContext(win);
+// далі — OpenGL: glClear, glMatrixMode, glBegin(GL_TRIANGLES)...
+SDL_GL_SwapWindow(win);
+Або кастомний софтверний рендер (проєкція вершин на 2D + SDL_RenderDrawLine).
+
+
+1.7. SDL3 — ЩО ЗМІНИЛОСЯ (ВАЖЛИВО!)
+===================================
+
+
+Дія | SDL2 | SDL3
+------------------------------------------------------------
+Створення вікна | SDL_CreateWindow(t,x,y,w,h,fl) | SDL_CreateWindow(t,w,h,fl) (без x,y)
+Вікно+рендерер | — | SDL_CreateWindowAndRenderer(t,w,h,fl,&win,&ren)
+Рендерер | SDL_CreateRenderer(win,-1,fl) | SDL_CreateRenderer(win,name)
+Лінія | SDL_RenderDrawLine | SDL_RenderLine
+Прямокутник | SDL_Rect | SDL_FRect (float)
+Копія текстури | SDL_RenderCopy | SDL_RenderTexture
+Подія виходу | SDL_QUIT | SDL_EVENT_QUIT
+Клавіша | e.key.keysym.sym | e.key.key
+PollEvent | повертає int | повертає bool
+Точка | SDL_RenderDrawPoint | SDL_RenderPoint
+Заповнити | SDL_RenderFillRect | SDL_RenderFillRect (з SDL_FRect)
+Зсув курсора | SDL_WarpMouseInWindow | SDL_WarpMouseInWindow
+
+
+SDL3 — новий головний цикл (callbacks)
+--------------------------------------
+
+c
+SDL_AppResult SDL_AppInit(void state,int argc,char argv){ return SDL_APP_CONTINUE; }
+SDL_AppResult SDL_AppEvent(void* state, SDL_Event* e){ if(e->type==SDL_EVENT_QUIT) return SDL_APP_SUCCESS; return SDL_APP_CONTINUE; }
+SDL_AppResult SDL_AppIterate(void* state){ /* малюй кадр */ return SDL_APP_CONTINUE; }
+void          SDL_AppQuit(void* state, SDL_AppResult r){ /* прибирай */ }
+
+### SDL3 — приклад шахівниці
+cpp
+#include <SDL3/SDL.h>
+int main(int, char**){
+    SDL_Init(SDL_INIT_VIDEO);
+    SDL_Window* win; SDL_Renderer* ren;
+    SDL_CreateWindowAndRenderer("Chess 2D", 640, 640, 0, &win, &ren);
+    SDL_SetRenderVSync(ren, 1);
+    bool run = true; SDL_Event e;
+    while(run){
+        while(SDL_PollEvent(&e)){
+            if(e.type==SDL_EVENT_QUIT) run=false;
+            if(e.type==SDL_EVENT_KEY_DOWN && e.key.key==SDLK_ESCAPE) run=false;
+        }
+        SDL_SetRenderDrawColor(ren,30,30,40,255);
+        SDL_RenderClear(ren);
+        for(int r=0;r<8;r++) for(int c=0;c<8;c++){
+            SDL_FRect sq = { c*80.0f, r*80.0f, 80.0f, 80.0f };
+            if((r+c)&1) SDL_SetRenderDrawColor(ren,190,190,205,255);
+            else        SDL_SetRenderDrawColor(ren, 70, 70, 95,255);
+            SDL_RenderFillRect(ren,&sq);
+        }
+        SDL_RenderPresent(ren);
+    }
+    SDL_DestroyRenderer(ren); SDL_DestroyWindow(win); SDL_Quit();
+    return 0;
+}
+
+
+SDL3 GPU API (справжній 3D/2D через Vulkan/D3D12/Metal)
+-------------------------------------------------------
+
+c
+SDL_GPUDevice* dev = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, true, NULL);
+SDL_ClaimWindowForGPUDevice(dev, win);
+SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(dev);
+SDL_GPUTexture* sw;
+SDL_WaitAndAcquireGPUSwapchainTexture(cmd, win, &sw, NULL, NULL);
+// ... SDL_BeginGPURenderPass / SDL_BindGPUGraphicsPipeline / SDL_DrawGPUPrimitives ...
+SDL_SubmitGPUCommandBuffer(cmd);
+
+## 1.8. 🧩 Шаховий перебір (perft) на C++
+cpp
+#include <cstdint>
+#include <cstdio>
+int8_t board[64];            // >0 білі, <0 чорні, 0 порожньо
+int side = 1;                // 1 білі, -1 чорні
+
+long long perft(int depth){
+    if(depth == 0) return 1;
+    long long nodes = 0;
+    for(int from=0; from<64; from++){
+        if(board[from]*side <= 0) continue;
+        // ... згенерувати ходи з from і перевірити легальність ...
+        // nodes += perft(depth-1);
+    }
+    return nodes;
+}
+★ Найшвидший варіант — бітові дошки: uint64_t pawns, knights, ...; і generation через бітові зсуви/czувки.
+
+---
+
+ЧАСТИНА 2. PROCESSING / APDE 0.5.3 ТА 2.0
+=========================================
+
+
+Processing — це мова (Java-подібна) + середовище. APDE (Android Processing Development Environment) — це IDE, що запускає Processing-скетчі прямо на Android.
+
+
+2.1. КАРКАС СКЕТЧА (ГОЛОВНЕ!)
+=============================
+
+
+java
+void setup(){          // викликається 1 раз на старті
+    size(640, 640);    // ★ має бути ПЕРШИМ рядком у setup()
+    background(30);
+}
+
+void draw(){           // викликається ~60 разів/с
+    background(30);
+    rect(100, 100, 80, 80);
+}
+
+## 2.2. Оператори та синтаксис (як писати)
+
+java
+int a = 10;          float f = 1.5;       double d = 3.14;
+boolean ok = true;   char c = 'e';        String s = "e4";
+
+x = x + 1;   x += 1;   x++;        // однакові
+x -= 2;   x *= 3;   x /= 4;   x %= 5;   // Mod
+if(a > 0 && b < 10 || ok){ }
+while(x < 10){ x++; }
+for(int i = 0; i < 8; i++){ }
+for(int i : arr){ }
+switch(state){ case 1: break; default: break; }
+int[] board = new int[64];          // масив
+String[] names = {"a", "b"};
+
+★ Дужки/символи, які ти згадав: ( ) виклики й групування; [ ] індекси масивів; { } блоки; += -= *= /= %= накопичення; < > <= >= == != порівняння; / (цілочисельне ділення для int!) і % (залишок — Mod); ; кінець інструкції.
+
+
+2.3. 2D-КОМАНДИ (МАЛЮВАННЯ)
+===========================
+
+
+Команда | Що робить
+------------------------------------------------------------
+size(w,h) | розмір вікна
+background(r,g,b) | залити фон
+fill(r,g,b[,a]) / noFill() | колір заливки
+stroke(r,g,b[,a]) / noStroke() | колір обведення
+strokeWeight(w) | товщина лінії
+point(x,y) | точка
+line(x1,y1,x2,y2) | лінія
+rect(x,y,w,h[,r]) | прямокутник
+ellipse(x,y,w,h) | еліпс
+circle(x,y,d) | круг
+triangle(x1,y1,x2,y2,x3,y3) | трикутник
+quad(...) | чотирикутник
+arc(x,y,w,h,start,stop) | дуга
+text(str,x,y) / textSize(n) / textAlign(...) | текст
+loadImage("f.png") / image(img,x,y) | зображення
+beginShape() / vertex(x,y) / endShape() | довільна форма
+translate(x,y) / rotate(a) / scale(s) | перетворення
+pushMatrix() / popMatrix() | зберегти/вернути стан
+
+
+2.4. 3D-КОМАНДИ (РЕНДЕРЕР P3D)
+==============================
+
+
+java
+void setup(){ size(800, 600, P3D); }     // ★ P3D = 3D
+| Команда | Що робить |
+|---|---|
+| size(w,h,P3D) | увімкнути 3D |
+| translate(x,y,z) | зсув у 3D |
+| rotateX(a) / rotateY(a) / rotateZ(a) | обертання |
+| box(w[,h,d]) | куб |
+| sphere(r) | сфера |
+| pointLight(r,g,b,x,y,z) / ambientLight(r,g,b) / directionalLight(...) | світло |
+| lights() / noLights() | авто-світло |
+| camera(ex,ey,ez, cx,cy,cz, ux,uy,uz) | камера |
+| beginShape(TRIANGLES) / vertex(x,y,z) / endShape() | довільна 3D-форма |
+| noStroke() + fill(...) | грані без контурів |
+
+## 2.5. Ввід, час, математика
+
+java
+void mousePressed(){ /* mouseX, mouseY */ }
+void keyPressed(){ /* key, keyCode */ }
+
+int ms = millis();           // час у мс
+float t = random(1);         // випадкове
+text(nf(value,1,2), x, y);   // форматування числа
+float[] v = {1,2,3};         // масив
+PVector p = new PVector(0,0,0);  float d = dist(x1,y1,x2,y2);
+
+
+2.6. APDE 0.5.3 ПРОТИ APDE 2.0 — РІЗНИЦЯ
+========================================
+
+
+Що | APDE 0.5.3 (старіша) | APDE 2.0 (новіша)
+------------------------------------------------------------
+Рушій | Processing (старіший 3.x) | Processing 3.x/4.x-подібний
+size() | у setup() | у setup() (те саме)
+Новий API | менше | більше (новіші Android API)
+Інструменти | базові | кращий редактор, звіти, швидший
+Швидкість перебору | ≈ така сама | ≈ така сама (обидва = Java на ART)
+
+★ Ключове: різниця між версіями APDE — в інструментах, а не у швидкості виконання. Обидва компілюють Processing-скетч у Java і виконують на ART. Швидкість перебору в обох однакова.
+
+
+2.7. 🧩 ПРИКЛАД: ШАХІВНИЦЯ 2D (PROCESSING/APDE)
+==============================================
+
+java
+void setup(){ size(640, 640); noStroke(); }
+void draw(){
+    for(int r=0; r<8; r++) for(int c=0; c<8; c++){
+        if((r+c)&1 == 1) fill(190,190,205); else fill(70,70,95);
+        rect(c*80, r*80, 80, 80);
+    }
+    noLoop();     // статичний кадр — малюємо один раз
+}
+
+## 2.8. 🧩 Приклад: обертовий куб 3D (P3D)
+java
+float a = 0;
+void setup(){ size(800, 600, P3D); }
+void draw(){
+    background(25);
+    translate(width/2, height/2, 0);
+    rotateX(a); rotateY(a*1.3);
+    lights();
+    box(120);
+    a += 0.01;
+}
+
+
+2.9. 🧩 ШАХОВИЙ ПЕРЕБІР НА PROCESSING/APDE
+=========================================
+
+java
+int[] board = new int[64];      // >0 білі, <0 чорні, 0 порожньо
+int side = 1;
+
+long perft(int depth){
+    if(depth == 0) return 1;
+    long nodes = 0;
+    for(int from=0; from<64; from++){
+        if(board[from]*side <= 0) continue;
+        // згенерувати ходи з from, перевірити легальність
+        // nodes += perft(depth-1);
+    }
+    return nodes;
+}
+★ Використовуй int[], а не ArrayList<Integer> — масив у рази швидший.
+
+---
+
+# ЧАСТИНА 3. AGK BASIC (AppGameKit)
+
+AGK має два «яруси»: **Tier 1** — мова AGK BASIC (простий скрипт, виконується C++-інтерпретатором); **Tier 2** — той самий набір команд, але з нативного C++. Для швидкості перебору Tier 2 у рази швидший.
+
+## 3.1. Типи та оголошення
+
+basic
+x as integer = 12
+f as float   = 1.5
+s as string  = "e4"
+dim board[64] as integer          ' 1D масив
+dim grid[8,8] as integer          ' 2D масив
+
+
+3.2. КЕРУЮЧІ КОНСТРУКЦІЇ
+========================
+
+
+basic
+if x > 0 then
+    Print("додатне")
+elseif x = 0 then
+    Print("нуль")
+else
+    Print("від'ємне")
+endif
+
+while x < 10
+    x = x + 1
+endwhile
+
+repeat
+    x = x - 1
+until x <= 0
+
+for i = 0 to 7
+    Print(i)
+next i
+
+for i = 7 to 0 step -1
+    Print(i)
+next i
+
+## 3.3. Функції та математика
+
+basic
+function add(a as integer, b as integer)
+    endfunction a + b
+
+Print(Sin(1.0))   Print(Cos(1.0))   Print(ATanFull(y,x))
+Print(Sqrt(2.0))  Print(Abs(-3))    Print(Mod(a, 7))
+Print(Round(1.5)) Print(Floor(1.9))
+Print(Random(0, 100))
+n as integer = Timer()                ' час у мс
+f# = GetFrameTime()                   ' сек на кадр
+
+
+3.4. ЕКРАН / ЦИКЛ ГРИ
+=====================
+
+
+basic
+SetVirtualResolution(640, 640)
+SetWindowTitle("Chess")
+SetClearColor(30, 30, 40)
+SetSyncRate(60, 0)                 ' 60 FPS
+SetOrientationAllowed(1,1,1,1)
+
+ClearScreen()                      ' очистити
+' ... малювати ...
+Render()                           ' намалювати
+Sync()                             ' показати кадр (для 2D)
+
+## 3.5. 2D — малювання
+
+basic
+DrawLine(x1, y1, x2, y2)
+DrawBox(x1, y1, x2, y2, filled)          ' filled = 0/1
+DrawEllipse(x, y, xrad, yrad, filled)
+DrawText("e4", x, y)
+
+
+3.6. 2D — СПРАЙТИ (ОСНОВА AGK)
+==============================
+
+
+basic
+img = LoadImage("pawn.png")
+s   = CreateSprite()
+SetSpriteImage(s, img)
+SetSpritePosition(s, 100, 100)
+SetSpriteSize(s, 80, 80)
+SetSpriteAngle(s, 45)
+SetSpriteDepth(s, 5)              ' шар
+SetSpriteColor(s, 255,0,0,255)
+DeleteSprite(s)
+
+## 3.7. Текст як об'єкт
+
+basic
+t = CreateText("Score: 0")
+SetTextString(t, "Score: 10")
+SetTextPosition(t, 20, 20)
+SetTextSize(t, 30)
+SetTextColor(t, 255, 255, 255)
+
+
+3.8. 3D — КОМАНДИ
+=================
+
+
+basic
+obj = CreateObjectFromFile("king.x", 1.0)
+obj2= CreateObjectBox(80, 80, 80)          ' куб кодом
+SetObjectPosition(obj, 0, 0, 0)
+SetObjectRotation(obj, 0, 45, 0)
+SetObjectScale(obj, 1.0, 1.0, 1.0)
+SetObjectColor(obj, 200, 200, 200, 255)
+SetObjectImage(obj, LoadImage("wood.png"))
+
+cam = CreateCamera()
+SetCameraPosition(cam, 0, 100, -200)
+SetCameraLookAt(cam, 0, 0, 0, 0)
+SetCameraRange(cam, 1, 5000)
+
+SetAmbientColor(80, 80, 80)
+light = CreateLight()                      ' 0=dir 1=point 2=spot
+SetLightDirection(light, 0, -1, 0)
+
+PositionObject(obj, 0, 0, 0)               ' рухати по кроках
+RotateObject(obj, 0, 1, 0)                 ' обертати
+SetSyncRate(60,0)
+
+## 3.9. Ввід
+
+basic
+x# = GetPointerX()      y# = GetPointerY()
+if GetPointerPressed() = 1 then ...
+if GetRawKeyState(27) then ...          ' ESC
+
+
+3.10. РЯДКИ
+===========
+
+
+basic
+n = Val("42")            s$ = Str(42)
+Print(Len(s$)) Print(Left(s$,1)) Print(Right(s$,1)) Print(Mid(s$,2,3))
+Print(Lower(s$)) Print(Upper(s$)) Print(FindString(s$,"e"))
+
+## 3.11. 🧩 Приклад: шахівниця 2D (AGK BASIC)
+basic
+SetVirtualResolution(640, 640)
+SetClearColor(30, 30, 40)
+SetSyncRate(60, 0)
+
+repeat
+    ClearScreen()
+    for r = 0 to 7
+        for c = 0 to 7
+            if (r + c) mod 2 = 1
+                SetClearColor(0,0,0)  ' тут для прикладу
+            endif
+            DrawBox(c*80, r*80, c*80+80, r*80+80, 1)
+        next c
+    next r
+    Sync()
+until GetRawKeyState(27)
+
+
+3.12. 🧩 ШАХОВИЙ ПЕРЕБІР (AGK BASIC)
+===================================
+
+basic
+dim board[64] as integer
+side as integer = 1
+
+function perft(depth as integer)
+    if depth = 0 then
+        endfunction 1
+    endif
+    nodes as integer = 0
+    for from = 0 to 63
+        if board[from] * side > 0
+            ' згенерувати ходи, перевірити легальність
+            ' nodes = nodes + perft(depth - 1)
+        endif
+    next from
+    endfunction nodes
+
+★ AGK BASIC (Tier 1) — найповільніший для перебору. Потрібна швидкість → **Tier 2 (C++)**.
+
+---
+# ЧАСТИНА 4. P5.JS
+
+p5.js — бібліотека JavaScript у браузері/WebView. Це «спадкоємець» Processing у JS. Малює через Canvas (2D) або WebGL (3D).
+
+## 4.1. Каркас скетча
+
+javascript
+function setup(){
+    createCanvas(640, 640);          // 2D
+    // createCanvas(800,600, WEBGL); // 3D
+    noStroke();
+}
+
+function draw(){
+    background(30);
+    rect(100, 100, 80, 80);
+}
+⚠ Тут createCanvas (не size). Виклик має бути в setup().
+
+
+4.2. ОПЕРАТОРИ ТА ТИПИ (ЯК ПИСАТИ)
+==================================
+
+
+javascript
+let a = 10;                 // Number (double)
+let f = 1.5;
+let ok = true;
+let s = 'e4';
+const board = new Int32Array(64);   // ★ найшвидший масив
+
+x = x + 1;  x += 1;  x++;   // те саме
+x -= 2; x *= 3; x /= 4; x %= 5;    // Mod
+if(a > 0 && b < 10 || ok){ }
+while(x < 10){ x++; }
+for(let i = 0; i < 8; i++){ }
+for(const v of arr){ }
+switch(state){ case 1: break; default: break; }
+★ У JS числа — завжди Number (double). Для швидкості бери **типізовані масиви**: Int32Array, Int16Array, Uint8Array, Float32Array.
+
+## 4.3. 2D-команди
+
+| Команда | Що робить |
+|---|---|
+| createCanvas(w,h) | полотно |
+| background(r,g,b) | фон |
+| fill(r,g,b[,a]) / noFill() | заливка |
+| stroke(...) / noStroke() | обведення |
+| strokeWeight(w) | товщина |
+| point(x,y) | точка |
+| line(x1,y1,x2,y2) | лінія |
+| rect(x,y,w,h) | прямокутник |
+| ellipse(x,y,w,h) | еліпс |
+| circle(x,y,d) | круг |
+| triangle(...) / quad(...) | трикутник/чотирикутник |
+| text(str,x,y) / textSize(n) / textAlign(...) | текст |
+| loadImage(url) / image(img,x,y) | зображення |
+| beginShape() / vertex(x,y) / endShape() | форма |
+| translate(x,y) / rotate(a) / scale(s) | перетворення |
+| push() / pop() | зберегти/вернути |
+
+## 4.4. 3D-команди (WEBGL)
+
+javascript
+function setup(){ createCanvas(800, 600, WEBGL); }
+Команда | Що робить
+------------------------------------------------------------
+createCanvas(w,h,WEBGL) | увімкнути 3D
+translate(x,y,z) | зсув
+rotateX(a) / rotateY(a) / rotateZ(a) | обертання
+box(w[,h,d]) | куб
+sphere(r) / cylinder(r,h) / cone(r,h) / torus(r,t) | фігури
+ambientLight(r,g,b) / directionalLight(...) / pointLight(...) | світло
+lights() / noLights() | авто-світло
+camera(ex,ey,ez, cx,cy,cz, ux,uy,uz) | камера
+beginShape() / vertex(x,y,z) / endShape() | власна форма
+
+
+4.5. ВВІД / ЧАС / МАТЕМАТИКА
+============================
+
+
+javascript
+function mousePressed(){ /* mouseX, mouseY */ }
+function keyPressed(){ /* key, keyCode */ }
+let t = millis();            // мс
+let r = random(1);
+let d = dist(x1,y1,x2,y2);
+
+## 4.6. 🧩 Приклад: шахівниця 2D (p5.js)
+javascript
+function setup(){ createCanvas(640, 640); noStroke(); }
+function draw(){
+    for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+        if((r+c)&1) fill(190,190,205); else fill(70,70,95);
+        rect(c*80, r*80, 80, 80);
+    }
+    noLoop();
+}
+
+
+4.7. 🧩 ПРИКЛАД: ОБЕРТОВИЙ КУБ 3D (P5.JS / WEBGL)
+================================================
+
+javascript
+let a = 0;
+function setup(){ createCanvas(800, 600, WEBGL); }
+function draw(){
+    background(25);
+    rotateX(a); rotateY(a*1.3);
+    lights();
+    box(120);
+    a += 0.01;
+}
+
+## 4.8. 🧩 Шаховий перебір на p5.js (з Int32Array)
+javascript
+const board = new Int32Array(64);   // >0 білі, <0 чорні, 0 порожньо
+let side = 1;
+
+function perft(depth){
+    if(depth === 0) return 1;
+    let nodes = 0;
+    for(let from=0; from<64; from++){
+        if(board[from]*side <= 0) continue;
+        // згенерувати ходи з from, перевірити легальність
+        // nodes += perft(depth-1);
+    }
+    return nodes;
+}
+
+---
+
+
+ЧАСТИНА 5. DROIDSCRIPT
+======================
+
+
+DroidScript — JS-IDE для Android (виконує JS на вбудованому Chrome V8). Керується об'єктом app і будує інтерфейс зі Layout (контейнерів) + Child (дочірніх елементів).
+
+
+5.1. КАРКАС
+===========
+
+
+javascript
+function OnStart(){
+    lay = app.CreateLayout("linear", "VCenter,FillXY");
+    app.AddLayout(lay);
+}
+Оголошення змінних, if/while/for — як у звичайному JS (var, let, const, Int32Array).
+
+## 5.2. Layout (контейнери / діти)
+
+javascript
+let lay  = app.CreateLayout("linear", "Vertical,FillXY");   // вертикальний
+let row  = app.CreateLayout("linear", "Horizontal");        // горизонтальний
+let abs  = app.CreateLayout("absolute", "");                // вільні координати
+
+app.AddLayout(lay);                    // додати на екран
+lay.AddChild(btn);                     // ★ додати дитину
+lay.RemoveChild(btn);
+let c   = lay.GetChild(0);             // дитина за індексом
+let all = lay.GetChildren();           // усі діти (масив)
+let n   = lay.GetChildCount();
+lay.SetBackColor("#222233");
+lay.SetSize(0.9, -1);                  // 0..1 = частка екрана, -1 = авто
+lay.SetMargins(0.02, 0.02, 0.02, 0.02);
+
+
+5.3. ЕЛЕМЕНТИ (КОНТРОЛЕРИ)
+==========================
+
+
+Створити | Приклад
+------------------------------------------------------------
+Кнопка | let b = app.CreateButton("OK", 0.3, -1)
+Напис | let t = app.CreateText("Привіт", -1, -1, "FillX")
+Поле вводу | let e = app.CreateTextEdit("", 0.6, -1)
+Картинка | let i = app.CreateImage("img.png", 0.3, -1)
+Список | let l = app.CreateList("a,b,c", 0.6, -1)
+Список-вибір | let s = app.CreateSpinner("a,b,c", 0.5)
+Повзунок | let sk = app.CreateSeekBar(0.6)
+Чекбокс | let cb = app.CreateCheckBox("Вкл", -1, -1)
+
+
+5.4. МЕТОДИ КОНТРОЛІВ
+=====================
+
+
+javascript
+b.SetText("Грати");
+b.SetTextSize(24);
+b.SetTextColor("#ffffff");
+b.SetBackColor("#3366ff");
+b.SetSize(0.4, -1);
+b.SetPosition(0.2, 0.8);
+b.SetMargins(0.02,0.02,0.02,0.02);
+b.SetPadding(0.02,0.02,0.02,0.02);
+b.Show(); b.Hide();
+b.SetVisibility("Gone");
+b.SetOnTouch(function(){ app.ShowPopup("натиснуто"); });   // ★ подія
+
+## 5.5. Об'єкт app (система)
+
+javascript
+app.SetOrientation("Portrait");
+app.ShowProgress("Завантаження...");   app.HideProgress();
+app.ShowPopup("Привіт");
+let w = app.GetDisplayWidth();  let h = app.GetDisplayHeight();
+app.WriteFile("/sdcard/board.txt", "1 2 3");
+let data = app.ReadFile("/sdcard/board.txt");
+app.SetDebugEnabled(true);  app.Debug("log...");
+
+
+5.6. ПЛАГІНИ (PLUGINS) І PROCESSING
+===================================
+
+
+★ Плагіни підключаються ДО створення об'єкта й перевіряються:
+javascript
+if(!app.LoadPlugin("Processing")){ app.Alert("Немає плагіна Processing"); return; }
+Приклади плагінів: "Processing", "Game", "SQL", "Notifications", "NodeJS", "WebSocket".
+
+### Плагін Processing — як «підключити Processing»
+javascript
+app.LoadPlugin("Processing");
+// створюємо canvas-контрол Processing і додаємо його як дитину
+let sketch = app.CreateProcessing("FillXY");
+lay.AddChild(sketch);
+// і вказуємо код скетча / колбеки (як у Processing: setup, draw)
+★ Тобто DroidScript-Processing = контрол, який малює Processing-скетч (2D/P3D) усередині Layout.
+
+
+Плагін Game (2D/3D графіка)
+---------------------------
+
+javascript
+app.LoadPlugin("Game");
+let game  = app.CreateGame(1.0, 1.0);        // контрол гри
+let scene = game.CreateScene();
+scene.CreateCamera();
+let model = scene.Create3DModelFromFile("king.obj");
+model.SetPosition(0,0,0); model.SetRotation(0,1,0);
+
+## 5.7. 🧩 Приклад: шахівниця через Absolute Layout
+javascript
+function OnStart(){
+    lay = app.CreateLayout("absolute", "FillXY");
+    app.AddLayout(lay);
+    const N = 8, cell = 1/N;                 // частки екрана
+    for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+        let sq = app.CreateImage(null, cell, cell);
+        sq.SetBackColor(((r+c)&1) ? "#e0e0f0" : "#404060");
+        sq.SetPosition(c*cell, r*cell);
+        lay.AddChild(sq);
+    }
+}
+
+
+5.8. 🧩 ШАХОВИЙ ПЕРЕБІР НА DROIDSCRIPT
+=====================================
+
+javascript
+const board = new Int32Array(64);
+let side = 1;
+
+function perft(depth){
+    if(depth === 0) return 1;
+    let nodes = 0;
+    for(let from=0; from<64; from++){
+        if(board[from]*side <= 0) continue;
+        // ходи + легальність
+        // nodes += perft(depth-1);
+    }
+    return nodes;
+}
+★ DroidScript працює на V8 → перебір такий самий швидкий, як у p5.js/Node.
+
+---
+
+# ЧАСТИНА 6. PROCESSING.JS — чим відрізняється від APDE
+
+**Processing.js (PJS)** — це «порт» Processing на JavaScript: він на льоту перекладає Processing-код у JS і виконує у браузері. **APDE** — це Java/Processing, скомпільований у застосунок Android.
+
+| Критерій | Processing.js | APDE (Processing/Java) |
+|---|---|---|
+| Мова під капотом | JavaScript | Java |
+| Де запускається | браузер | Android (ART) |
+| Рендеринг | Canvas 2D / (обмежений WebGL) | Canvas2D / P2D / P3D / Android OpenGL |
+| Швидкість перебору | повільніша (транспайл + JS) | швидша (Java) |
+| Java-бібліотеки (import) | ✗ немає | ✓ так |
+| Файли/мережа/датчики | обмежено | повний доступ Android |
+| 3D P3D | частково / немає | ✓ |
+| Підтримка | ✗ закинутий (≈2014) | ✓ активна |
+
+★ **Синтаксис майже однаковий** (обидва — Processing API: size, setup, draw, rect, ellipse...), але в PJS неможливі Java-імпорти, звук, повноцінні 3D, доступ до Android. Для нових проєктів — **p5.js** (web) або **APDE** (Android), а не Processing.js.
+
+### Приклад PJS (майже як Processing)
+javascript
+void setup(){ size(640,640); }
+void draw(){ background(30); rect(100,100,80,80); }
+(у .pde-файлі, підключеному <script src="processing.js">)
+
+---
+
+ЧАСТИНА 7. ЗВЕДЕННЯ: ОДНА ДІЯ — УСІ СЕРЕДОВИЩА
+==============================================
+
+
+7.1. СТВОРИТИ ВІКНО/ПОЛОТНО ТА ОЧИСТИТИ
+=======================================
+
+
+Середовище | Створення | Очищення/фон
+------------------------------------------------------------
+C++ / SDL2 | SDL_CreateWindow + SDL_CreateRenderer | SDL_SetRenderDrawColor + SDL_RenderClear
+C++ / SDL3 | SDL_CreateWindowAndRenderer | SDL_SetRenderDrawColor + SDL_RenderClear
+Processing / APDE | size(640,640[,P3D]) | background(30)
+AGK BASIC | SetVirtualResolution(640,640) | SetClearColor(...) + ClearScreen()
+p5.js | createCanvas(640,640[,WEBGL]) | background(30)
+DroidScript | app.CreateLayout + app.AddLayout | lay.SetBackColor("#222233")
+Processing.js | size(640,640) | background(30)
+
+
+7.2. НАМАЛЮВАТИ ПРЯМОКУТНИК (КВАДРАТ ДОШКИ)
+===========================================
+
+
+Середовище | Запис
+------------------------------------------------------------
+C++ / SDL2 | SDL_Rect rc={x,y,w,h}; SDL_RenderFillRect(ren,&rc);
+C++ / SDL3 | SDL_FRect rc={x,y,w,h}; SDL_RenderFillRect(ren,&rc);
+Processing / APDE | fill(...); rect(x,y,w,h);
+AGK BASIC | DrawBox(x,y,x+w,y+h,1)
+p5.js | fill(...); rect(x,y,w,h);
+DroidScript | let i=app.CreateImage(null,w,h); i.SetBackColor(...); i.SetPosition(x,y); lay.AddChild(i);
+Processing.js | fill(...); rect(x,y,w,h);
+
+
+7.3. НАМАЛЮВАТИ ЛІНІЮ
+=====================
+
+
+Середовище | Запис
+------------------------------------------------------------
+C++ / SDL2 | SDL_RenderDrawLine(ren,x1,y1,x2,y2);
+C++ / SDL3 | SDL_RenderLine(ren,x1,y1,x2,y2);
+Processing / APDE | line(x1,y1,x2,y2);
+AGK BASIC | DrawLine(x1,y1,x2,y2)
+p5.js | line(x1,y1,x2,y2);
+DroidScript | (через Canvas/Processing-плагін)
+Processing.js | line(x1,y1,x2,y2);
+
+
+7.4. НАПИСАТИ ТЕКСТ
+===================
+
+
+Середовище | Запис
+------------------------------------------------------------
+C++ / SDL2 | SDL_ttf: TTF_Init() → TTF_RenderText_Solid → текстура
+Processing / APDE | textSize(30); text("e4", x, y);
+AGK BASIC | t=CreateText("e4"); SetTextPosition(t,x,y)
+p5.js | textSize(30); text('e4', x, y);
+DroidScript | let t=app.CreateText("e4",-1,-1); lay.AddChild(t);
+Processing.js | textSize(30); text("e4", x, y);
+
+
+7.5. НАМАЛЮВАТИ 3D-КУБ
+======================
+
+
+Середовище | Запис
+------------------------------------------------------------
+C++ / SDL2 | OpenGL: SDL_GL_CreateContext + glBegin(GL_TRIANGLES)
+C++ / SDL3 | SDL3 GPU API (SDL_BeginGPURenderPass + SDL_DrawGPUPrimitives) або Vulkan
+Processing / APDE | size(...,P3D); box(120);
+AGK BASIC | obj=CreateObjectBox(80,80,80)
+p5.js | createCanvas(...,WEBGL); box(120);
+DroidScript | плагін Game: scene.Create3DModelFromFile(...)
+Processing.js | обмежено/немає P3D
+
+
+7.6. ЗМІННА / МАСИВ / ЦИКЛИ / ФУНКЦІЯ
+=====================================
+
+
+Дія | C++ | Java (APDE) | JS (p5.js/DroidScript) | AGK BASIC
+------------------------------------------------------------
+число | int x=0; | int x=0; | let x=0; | x as integer = 0
+масив | int b[64]; | int[] b=new int[64]; | new Int32Array(64) | dim b[64] as integer
+якщо | if(c){..} | if(c){..} | if(c){..} | if c then .. endif
+поки | while(c){..} | while(c){..} | while(c){..} | while c .. endwhile
+для | for(i=0;i<n;i++) | for(i=0;i<n;i++) | for(let i=0;i<n;i++) | for i=0 to n-1 .. next i
+функція | int f(){} | int f(){} | function f(){} | function f() .. endfunction
+коментар | // | // | // | '
+
+
+7.7. ЯК ПИСАТИ ПЕРЕБІР — ВИБІР ТИПУ ДАНИХ
+=========================================
+
+
+Середовище | Найшвидший тип дошки | Приклад
+------------------------------------------------------------
+C++ | uint64_t (бітова дошка) або int8_t[64] | uint64_t white_pawns;
+Java / Processing | int + int[] | int[] board = new int[64];
+p5.js / DroidScript / Processing.js | Int32Array | const b = new Int32Array(64);
+AGK BASIC | integer + масив | dim b[64] as integer
+
+---
+
+
+ЧАСТИНА 8. ТИПИ ЩЕ РАЗ: НАЙШВИДШІ СПОЧАТКУ (ЗВЕДЕНО)
+====================================================
+
+
+СПІЛЬНИЙ ПОРЯДОК (найшвидші → найповільніші) для шахового перебору:
+  цілі 32/64 біт  ->  цілі 16/8 біт  ->  float  ->  double  ->
+  проста структура  ->  масив (raw/typed)  ->  vector/ArrayList  ->  об'єкт/рядок
+
+C++      : uint64_t/int32_t  >  int16_t/int8_t/bool  >  float  >  double
+           >  struct  >  int[ ]  >  std::vector  >  std::string
+
+Java/APDE: int  >  char/short  >  byte/boolean  >  float  >  long  >  double
+           >  int[ ]  >  PVector  >  ArrayList<Integer>  >  String
+
+JS (p5/Droid/Processing.js):
+           Int32Array/Uint32Array  >  Int16Array  >  Int8Array/Uint8Array
+           >  Float32Array  >  Float64Array  >  Number  >  Array(SMI)
+           >  Array(мішаний)  >  BigInt  >  Object  >  String
+
+AGK BASIC: integer  >  float  >  byte  >  масив 1D/2D  >  string
+
+
+Головне правило
+---------------
+
+> Для «перебору» бери цілі числа (int/Int32Array/integer) і пласкі масиви. Ніколи не бери String, Object, HashMap, ArrayList<Integer>, BigInt.
+
+
+Швидке нагадування фактiв
+-------------------------
+
+- Int32Array — найшвидший загальний масив у JS (як int у C++).
+- int — «золота середина» в C++/Java.
+- float — 32 біт, швидкий; у JS Float32Array швидший за Float64Array за пам'яттю.
+- uint64_t — найкраще для бітових дощок у C++.
+- double — це єдине число в JS; тому в JS швидкість дають типізовані масиви, а не «просто числа».
+
+---
+
+
+ЧАСТИНА 9. КОРОТКА ШПАРГАЛКА «ЩО ОБРАТИ»
+========================================
+
+
+Задача | Найшвидше середовище
+------------------------------------------------------------
+Глибокий/сильний перебір | C++ (NDK / AGK Tier 2)
+Хочеться Java, високорівнево й швидко | Processing / APDE
+Веб + 2D/3D графіка | p5.js (WEBGL)
+Android-застосунок з UI | DroidScript (+ плагіни Processing/Game)
+Найпростіша мова для новачка | AGK BASIC (Tier 1)
+Не брати | Processing.js (закинутий)
+
+
+МІНІМАЛЬНІ ПРИКЛАДИ «HELLO, CHESSBOARD»
+=======================================
+
+
+- C++/SDL2: створити вікно+рендерер → цикл PollEvent → подвійний for клітинок → SDL_RenderFillRect → RenderPresent.
+- C++/SDL3: SDL_CreateWindowAndRenderer → цикл → SDL_FRect + SDL_RenderFillRect.
+- Processing/APDE: size(640,640); → for → fill/rect → noLoop().
+- AGK BASIC: SetVirtualResolution → repeat → DrawBox → Sync() → until.
+- p5.js: createCanvas → for → fill/rect → noLoop().
+- DroidScript: CreateLayout("absolute") → for → CreateImage+SetBackColor+SetPosition+AddChild.
+
+---
+
+Готово: у цьому документі — команди для малювання 2D/3D та написання перебору в усіх перелічених середовищах, приклади запису й порядок типів даних від найшвидших.
+
+
+================================================================================
+== ДОКУМЕНТ 2 (нижче)
+================================================================================
+
+
+ВЕРШИНИ (VERTEX), ШЕЙПИ (BEGIN/END SHAPE) І ПРЯМИЙ ЗАПИС У ПАМ'ЯТЬ
+==================================================================
+
+
+(ассемблер, системний код, масив, екран, шар)
+---------------------------------------------
+
+
+Цей файл відповідає на два питання:
+1. Вершина (vertex) і шейп: як задається початок шейпу, самі вершини і кінець шейпу — у кожному середовищі.
+2. Чи можна прямо писати в пам'ять (у масив, у пам'ять екрана, у «шар»/буфер програми) — через ассемблер і системний код (системні виклики/драйвери).
+
+Позначки: ★ важливе, ⚠ типова помилка, → дає.
+
+---
+
+
+ЧАСТИНА A. ВЕРШИНА (VERTEX) І ШЕЙП
+==================================
+
+
+A.1. ЩО ТАКЕ ВЕРШИНА (VERTEX)
+=============================
+
+Вершина — це одна точка фігури:
+- 2D: (x, y)
+- 3D: (x, y, z)
+- ще може мати текстурні координати (u, v) і колір (r,g,b,a).
+
+Шейп (shape) — це набір вершин, з'єднаних у фігуру. Його завжди пишуть у три кроки:
+ПОЧАТОК ШЕЙПУ  ->  [вершина, вершина, вершина, ...]  ->  КІНЕЦЬ ШЕЙПУ
+beginShape()       vertex(...)  vertex(...)  ...           endShape()
+
+
+A.2. ПОЧАТОК ШЕЙПУ: `BEGINSHAPE([РЕЖИМ])`
+=========================================
+
+
+Режими (як з'єднуються вершини):
+
+Режим | Що малює
+------------------------------------------------------------
+beginShape() | багатокутник (POLYGON, за замовч.)
+beginShape(POINTS) | точки
+beginShape(LINES) | пари точок = лінії
+beginShape(TRIANGLES) | кожні 3 вершини = трикутник
+beginShape(TRIANGLE_STRIP) | «смуга» трикутників
+beginShape(TRIANGLE_FAN) | «віяло» трикутників
+beginShape(QUADS) | кожні 4 вершини = чотирикутник
+beginShape(QUAD_STRIP) | «смуга» чотирикутників
+beginShape(TESS) | авто-тріангуляція (Processing)
+
+
+A.3. ВЕРШИНИ: `VERTEX(...)` (ПЕРЕВАНТАЖЕННЯ)
+============================================
+
+java
+vertex(x, y);            // 2D
+vertex(x, y, z);         // 3D
+vertex(x, y, u, v);      // 2D + текстура
+vertex(x, y, z, u, v);   // 3D + текстура
+★ Колір на вершину задають перед vertex() через fill(); у сучасних API — кольором на кожну вершину (per-vertex color).
+
+## A.4. Кінець шейпу: endShape([закрити])
+java
+endShape();          // не замикати контур
+endShape(CLOSE);     // ★ замкнути (з'єднати останню вершину з першою)
+
+
+A.5. ЯК ВЕРШИНИ ЛЕЖАТЬ У ПАМ'ЯТІ
+================================
+
+Вершини — це просто числа в масиві. Три типові формати:
+float[] verts = { x0,y0,  x1,y1,  x2,y2 };          // масив координат (Processing/p5)
+struct SDL_Vertex { pos(x,y), color(r,g,b,a), uv(u,v) };  // структура (SDL)
+VBO (Vertex Buffer Object) — масив вершин У ПАМ'ЯТІ GPU      // OpenGL/Vulkan/WebGL
+Тобто «намалювати трикутник» = покласти 3×2 або 3×3 числа в масив і передати його рендеру.
+
+
+A.6. ВЕРШИНИ ТА ШЕЙПИ — ПО СЕРЕДОВИЩАХ
+======================================
+
+
+Processing / APDE
+-----------------
+
+java
+beginShape();
+  vertex(100,100); vertex(200,100); vertex(200,200);
+endShape(CLOSE);
+
+// Запам'ятати шейп (PShape):
+PShape s = createShape();
+s.beginShape();
+  s.vertex(0,0); s.vertex(50,0); s.vertex(50,50);
+s.endShape(CLOSE);
+shape(s, x, y);
+★ PShape — це «шейп як об'єкт»: створив раз — малюєш багато разів (швидше).
+
+### p5.js
+javascript
+beginShape();
+  vertex(100,100); vertex(200,100); vertex(200,200);
+endShape(CLOSE);
+
+// Контур-отвір:
+beginShape();
+  vertex(0,0); vertex(100,0); vertex(100,100);
+  beginContour();
+    vertex(30,30); vertex(30,60); vertex(60,60); vertex(60,30);
+  endContour();
+endShape(CLOSE);
+
+
+SDL2 / SDL3 — ШЕЙПІВ `beginShape` НЕмає, є МАСИВ ВЕРШИН
+-------------------------------------------------------
+
+SDL не має beginShape/endShape, але має структуру SDL_Vertex і функцію, яка бере масив вершин — це і є «шейп»:
+c
+SDL_Vertex verts[3];
+verts[0].position.x = 100; verts[0].position.y = 100; verts[0].color = (SDL_FColor){1,0,0,1};
+verts[1].position.x = 200; verts[1].position.y = 100; verts[1].color = (SDL_FColor){0,1,0,1};
+verts[2].position.x = 200; verts[2].position.y = 200; verts[2].color = (SDL_FColor){0,0,1,1};
+
+SDL_RenderGeometry(renderer, texture, verts, 3, NULL, 0);        // ★ «намалюй шейп з вершин»
+// з індексами (для складних мешів):
+SDL_RenderGeometry(renderer, tex, verts, nv, indices, ni);
+Поля SDL_Vertex: position(x,y), color(r,g,b,a), tex_coord(u,v).
+⚠ У **SDL3** колір вершини — це SDL_FColor (дроби 0..1), а не 8-бітні 0..255 як у старому SDL2.
+
+### OpenGL (під SDL) — класика і сучасність
+c
+// Старий (immediate mode):
+glBegin(GL_TRIANGLES);
+  glColor3f(1,0,0); glVertex3f(-1,0,0);
+  glColor3f(0,1,0); glVertex3f( 1,0,0);
+  glColor3f(0,0,1); glVertex3f( 0,1,0);
+glEnd();
+
+// Сучасний (масив вершин у GPU):
+glBufferData(GL_ARRAY_BUFFER, sizeof(verts), verts, GL_STATIC_DRAW);
+glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, 0);
+glDrawArrays(GL_TRIANGLES, 0, 3);
+★ glBegin/glEnd — це буквально «початок/кінець шейпу», як beginShape/endShape.
+
+
+AGK BASIC
+---------
+
+У AGK BASIC (Tier 1) немає beginShape/vertex типу Processing. 3D-геометрія — це об'єкти/меші:
+basic
+obj = CreateObjectFromFile("king.x", 1.0)    ' завантажити меш
+box = CreateObjectBox(80,80,80)               ' куб-примітив
+obj2= CreateObjectFromHeightMap("terrain.png")' рельєф з карти висот
+SetObjectPosition(box, 0, 0, 0)
+SetObjectRotation(box, 0, 45, 0)
+★ AGK завантажує об'єкт як один меш (усі вершини всередині); власні вершини в Tier 1 напряму не задаються — через файл або примітив. Для кастомної геометрії використовують **шейдери/меш-API** (Tier 2 або shader pack).
+
+### DroidScript
+Прямого beginShape немає. Шейпи малюють через **плагін Processing** (тоді доступні beginShape/vertex/endShape) або через **плагін Game** (3D-меші об'єктами).
+
+## A.7. Приклад: трикутник у трьох середовищах
+java
+// Processing / APDE / p5.js
+beginShape(); vertex(100,100); vertex(200,100); vertex(200,200); endShape(CLOSE);
+c
+// SDL2 / SDL3
+SDL_Vertex v[3] = {{ {100,100},{1,0,0,1},{0,0} },
+                   { {200,100},{0,1,0,1},{0,0} },
+                   { {200,200},{0,0,1,1},{0,0} }};
+SDL_RenderGeometry(ren, NULL, v, 3, NULL, 0);
+
+## A.8. ⚠ «Вершина» у двох різних сенсах
+- **Вершина (vertex) графічна** — точка фігури (ця частина).
+- **Вершина (vertex) графа** у переборі — це **позиція на дошці** в дереві ходів. У шаховому переборі «вершина дерева» = конкретна позиція, «ребро» = хід. Це не графіка — це той самий perft.
+
+---
+
+# ЧАСТИНА B. ПРЯМИЙ ЗАПИС У ПАМ'ЯТЬ (ассемблер і системний код)
+
+## B.1. Головна ідея
+**Екран — це теж пам'ять.** Кадр зображення лежить у пам'яті як масив пікселів (**framebuffer**). «Намалювати» = записати числа в цей масив. Тому питання «чи можна писати прямо в пам'ять масива / екрана / шару» має відповідь: **так**, на різних рівнях:
+
+## B.2. Чотири рівні доступу
+
+| Рівень | Що це | Хто пише |
+|---|---|---|
+| 1. Масив у програмі | звичайна RAM | будь-який код через вказівник/індекс |
+| 2. Піксельний буфер | масив пікселів у RAM (Surface/Texture/ImageData) | програма напряму |
+| 3. Framebuffer пристрою | /dev/fb0 — відеопам'ять у RAM | через mmap (потрібні права) |
+| 4. Шар / буфер (layer) | подвійна буферизація, композитор | програма малює у свій шар, ОС композитить |
+
+★ «Шар програми» — це окремий буфер (layer), який композитор (X11, Wayland, Android **SurfaceFlinger**) накладає на екран. Програма пише у **свій** шар, а не в чужі.
+
+## B.3. Ассемблер: прямий запис у пам'ять
+Уся суть — інструкції з адресою в дужках [ ]:
+asm
+; --- запис у МАСИВ ---
+section .data
+arr: times 64 dd 0            ; 64 int32, усі = 0
+section .text
+    mov eax, 42
+    mov [arr], eax            ; arr[0] = 42
+    mov rbx, arr              ; rbx = адреса масиву
+    mov ecx, 5
+    mov [rbx + rcx*4], eax    ; arr[5] = 42   (база + індекс*розмір)
+
+; --- залити ЕКРАН (framebuffer) одним кольором ---
+    mov rdi, fb_ptr           ; fb_ptr = адреса з mmap
+    mov eax, 0x0000FF00       ; колір (формат залежить від bpp)
+    mov ecx, pixel_count
+    rep stosd                 ; [rdi]=eax, повторити ecx разів  ('stosd' = store string dword)
+Ключові інструкції:
+Інструкція | Що робить
+------------------------------------------------------------
+mov [addr], eax | записати в пам'ять за адресою
+mov [rbx+rcx*4], eax | записати в масив (база + індекс×4)
+rep movsd | копіювати блок пам'яті
+rep stosd | залити блок пам'яті одним значенням
+out dx, al / in al, dx | порти вводу-виводу (старе VGA; сучасне — MMIO)
+
+★ MMIO (Memory-Mapped I/O): відеопам'ять «відображується» в адресний простір, і запис у неї — це звичайний mov у цю ділянку адрес. Саме так «системний код» пише в апаратуру.
+
+
+B.4. СИСТЕМНИЙ КОД: СИСТЕМНІ ВИКЛИКИ (ЯК ПРОГРАМА ПИШЕ В ЕКРАН)
+===============================================================
+
+Програма не пише сирим ассемблером у фізичний екран — це заборонено (захищена пам'ять/MMU). Замість цього вона просить ОС:
+
+
+Linux (fbdev)
+-------------
+
+c
+open("/dev/fb0", O_RDWR)                  // відкрити пристрій екрана
+ioctl(fd, FBIOGET_VSCREENINFO, &vinfo)    // дізнатися роздільність/bpp
+mmap(0, size, PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0)  // ★ відобразити екран у пам'ять
+// далі пишемо пікселі як у звичайний масив
+Повний приклад:
+c
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/ioctl.h>
+#include <linux/fb.h>
+int fd = open("/dev/fb0", O_RDWR);
+struct fb_var_screeninfo v; ioctl(fd, FBIOGET_VSCREENINFO, &v);
+long sz = v.yres_virtual * v.xres_virtual * v.bits_per_pixel / 8;
+unsigned char* fb = mmap(0, sz, PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0);
+unsigned int* px = (unsigned int*)fb;
+px[y * v.xres + x] = 0x00FF0000;          // ★ прямий запис пікселя в пам'ять екрана
+Інші механізми: shm/memfd (спільна пам'ять), DMA-BUF (буфери між драйверами й композитором), DRM/KMS (сучасний спосіб замість fbdev).
+
+
+Windows
+-------
+
+BitBlt (GDI) копіює пікселі; DirectX дає прямі буфери; але прямий запис у фізичну пам'ять екрана — лише через драйвер.
+
+
+Android
+-------
+
+SurfaceFlinger + ANativeWindow (NDK). Програма пише у свій буфер-шар, система його композитить. Прямий доступ — через gralloc/DMA-BUF.
+
+
+B.5. ПРЯМИЙ ЗАПИС У БУФЕР У САМИХ ДВИЖКАХ
+=========================================
+
+Навіть без fbdev можна писати напряму в піксельний буфер свого рушія:
+
+
+SDL2/3
+------
+
+c
+void* pixels; int pitch;
+SDL_LockTexture(tex, NULL, &pixels, &pitch);
+uint32_t* p = (uint32_t*)pixels;
+p[y * (pitch/4) + x] = color;             // ★ прямий запис у пам'ять текстури
+SDL_UnlockTexture(tex);
+// або через поверхню:
+SDL_Surface* s = SDL_CreateSurface(w,h,SDL_PIXELFORMAT_ARGB8888);
+((uint32_t*)s->pixels)[y*w + x] = color;
+
+### Java / Processing (APDE)
+java
+// Публічний шлях: масив пікселів скетча
+loadPixels();
+pixels[y*width + x] = color(255,0,0);
+updatePixels();                            // → у пам'ять зображення → на екран
+
+// Просунуто (внутрішній API, обережно):
+sun.misc.Unsafe u = ...;
+u.putInt(address + offset, value);         // прямий запис у пам'ять
+★ pixels[] у Processing — це і є прямий доступ до масиву пікселів у пам'яті.
+
+
+JavaScript (p5.js, DroidScript)
+-------------------------------
+
+javascript
+const img = createImage(w, h);
+img.loadPixels();
+img.pixels[(y*w + x)*4 + 0] = 255;         // R  — прямий запис у типізований масив
+img.updatePixels();                        // → на екран
+
+// надшвидкий шлях: ImageData + Uint8ClampedArray
+const buf = new ArrayBuffer(w*h*4);
+const data = new Uint8ClampedArray(buf);   // масив пікселів у пам'яті
+ctx.putImageData(new ImageData(data, w, h), 0, 0);
+
+### GPU (OpenGL/WebGL/WebGPU) — «пам'ять відеокарти»
+c
+glBufferData(GL_ARRAY_BUFFER, size, data, GL_STATIC_DRAW);   // записати в пам'ять GPU
+javascript
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW); // WebGL
+
+## B.6. Чому «просто так» у чужий екран не можна
+- **MMU (Memory Management Unit)** — апаратно блокує доступ до чужої/фізичної пам'яті; кожен процес бачить лише свою віртуальну пам'ять.
+- **Protected memory / kernel space** — ядро й апаратура захищені від застосунку.
+- **Sandbox + права** — без root і без доступу до пристрою /dev/fb0 писати неможливо; Android/iOS ізолюють застосунки.
+- **IOMMU** — те саме для DMA-пристроїв (GPU), щоб драйвер не писав куди завгодно.
+Висновок: **на рівні застосунку** ти пишеш у **свій** масив/буфер/шар; **прямий** запис у фізичну пам'ять екрана — це рівень **драйвера/ядра (системного коду)**, який працює через MMIO + mmap.
+
+## B.7. Зведена таблиця
+| Питання | Відповідь |
+|---|---|
+| Ассемблер пише прямо в пам'ять? | **Так** — mov [addr], eax, rep stosd |
+| Прямий запис у МАСИВ? | Так, будь-де: вказівник/індекс ([base+idx*4]) |
+| Прямий запис у піксельний буфер? | Так: pixels[], s->pixels, ImageData |
+| Прямий запис в ЕКРАН? | Так, але через mmap(/dev/fb0) або драйвер/DRM |
+| Прямий запис у ШАР (layer)? | Так — у СВІЙ шар/буфер; ОС композитить |
+| Чи може звичайна програма писати в чужий framebuffer? | **Ні** (MMU, права, sandbox) |
+| Хто «реально» пише в залізо? | системний код: ядро + драйвер (MMIO, DMA-BUF) |
+
+---
+
+# КОРОТКО
+1. **Шейп** = beginShape() → набір vertex(...) → endShape(). У SDL це масив SDL_Vertex + SDL_RenderGeometry(), у OpenGL — glBegin/glVertex/glEnd або VBO.
+2. **Вершини — це просто числа в масиві**; «намалювати» = передати цей масив рендеру (або в GPU-пам'ять).
+3. **Прямий запис у пам'ять існує**: ассемблер пише в масив (mov [base+idx*4]), а в екран — через **системний код** (open/ioctl/mmap → framebuffer), або напряму у **свій піксельний буфер/шар**.
+4. У чужу пам'ять напряму не можна — це архітектура захисту ОС; тому всі рушії малюють у свій буфер, а системний код (драйвер/композитор) виводить його на екран.
+   
+    
