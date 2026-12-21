@@ -1,0 +1,625 @@
+        C++, SDL2/SDL3, p5.js, Processing
+=====================================
+УСІ ОСНОВНІ КОМАНДИ / КОНСТРУКЦІЇ
+для 2D / 3D, шахового перебору, пікселів, шляхів і найшвидших даних
+
+1. Базові конструкції мови (if / for / типи)
+-------------------------------------------
+
+Конструкція          | C++                              | Processing (Java)                  | p5.js (JavaScript)
+---------------------|----------------------------------|------------------------------------|-------------------------------------
+if                   | if (cond) { }                    | if (cond) { }                      | if (cond) { }
+for                  | for (int i=0; i<n; i++)          | for (int i=0; i<n; i++)            | for (let i=0; i<n; i++)
+int                  | int x = 5;                       | int x = 5;                         | let x = 5;  (або const)
+float                | float x = 3.14f;                 | float x = 3.14;                    | let x = 3.14;
+масив                | int a[8][8];  або std::array     | int[][] a = new int[8][8];         | let a = Array(8).fill().map(() => Array(8).fill(0));
+двовимірний цикл     | for(int y=0;y<8;y++)             | те саме                            | те саме
+(шахівниця)          |   for(int x=0;x<8;x++) { ... }   |                                    |
+
+Найшвидша ітерація по шахівниці (8×8):
+- C++: звичайний вкладений for + сирий масив int board[8][8] або std::array<std::array<int,8>,8>
+- Processing / p5.js: теж вкладені for, але повільніше (JVM / JS)
+
+
+2. Графіка: точка, пікселі, шляхи (2D)
+--------------------------------------
+
+Дія                  | C++ + SDL2/3                          | Processing                          | p5.js
+---------------------|---------------------------------------|-------------------------------------|-------------------------------------
+точка (pixel)        | SDL_RenderDrawPoint(renderer, x, y)   | point(x, y);                        | point(x, y);
+лінія                | SDL_RenderDrawLine(...)               | line(x1,y1,x2,y2);                  | line(x1,y1,x2,y2);
+прямокутник          | SDL_RenderFillRect(...)               | rect(x,y,w,h);                      | rect(x,y,w,h);
+beginPath / шлях     | Немає (окремі примітиви)              | beginShape();                       | beginShape();
+                     |                                       | vertex(x,y);                        | vertex(x,y);
+                     |                                       | endShape();                         | endShape();
+loadPixels           | SDL_Surface / texture pixels          | loadPixels();                       | loadPixels();
+                     |                                       | pixels[i] = ...;                    | pixels[i] = ...;
+                     |                                       | updatePixels();                     | updatePixels();
+колір пікселя        | Uint32 pixel = ...;                   | color c = color(r,g,b);             | color(r,g,b) або pixels[i]
+
+Примітка по SDL:
+SDL2/SDL3 не мають beginPath / vertex як у Processing/p5.
+Малюєш окремими викликами (DrawPoint, DrawLine, FillRect)
+або використовуєш SDL_RenderGeometry для складніших форм.
+
+
+3. 3D
+-----
+
+Дія                  | C++ + SDL2/3 + OpenGL/Vulkan     | Processing                          | p5.js (WEBGL)
+---------------------|----------------------------------|-------------------------------------|-------------------------------------
+режим 3D             | Сам ініціалізуєш OpenGL/Vulkan   | size(800,600,P3D);                  | createCanvas(800,600,WEBGL);
+камера               | gluLookAt / glm / власний        | camera(...);                        | camera(...);
+box / sphere         | Сам малюєш (VBO)                 | box(size); sphere(r);               | box(size); sphere(r);
+vertex 3D            | glVertex3f / буфери              | beginShape(); vertex(x,y,z);        | beginShape(); vertex(x,y,z);
+матриці              | glm / власні                     | translate(); rotateX(); scale();    | те саме
+
+SDL сам по собі не дає високорівневих 3D-примітивів —
+підключаєш OpenGL, Vulkan, bgfx, raylib тощо.
+
+
+4. Найшвидші дані для шахівниці / сітки
+---------------------------------------
+
+Задача                        | Найшвидше рішення                          | Мова / середовище
+------------------------------|--------------------------------------------|------------------------
+8×8 шахівниця (цілі)          | int board[8][8];  або std::array           | C++
+Велика сітка (пікселі / карти)| 1D-масив int* data = new int[w*h];         | C++
+Швидкий доступ до пікселів    | SDL_LockTexture + прямий доступ до void*   | SDL2/3
+Зручність + швидкість         | PImage + loadPixels()                      | Processing
+У браузері                    | Uint32Array / ImageData.data               | p5.js / чистий JS
+
+Рекомендація для максимальної швидкості:
+- C++ + SDL2/3 + сирі масиви (int board[8][8] або 1D board[y*8 + x])
+- Для дуже великих сіток — 1D-масив + board[y * width + x] (кращий cache locality)
+
+
+5. Мінімальні приклади «шахівниця»
+----------------------------------
+
+C++ + SDL2 (малювання шахівниці):
+
+for(int y = 0; y < 8; y++) {
+    for(int x = 0; x < 8; x++) {
+        if ((x + y) % 2 == 0)
+            SDL_SetRenderDrawColor(renderer, 240, 217, 181, 255);
+        else
+            SDL_SetRenderDrawColor(renderer, 181, 136, 99, 255);
+        SDL_Rect r = {x * cell, y * cell, cell, cell};
+        SDL_RenderFillRect(renderer, &r);
+    }
+}
+
+
+Processing / p5.js:
+
+for (int y = 0; y < 8; y++) {
+  for (int x = 0; x < 8; x++) {
+    if ((x + y) % 2 == 0) fill(240, 217, 181);
+    else fill(181, 136, 99);
+    rect(x * cell, y * cell, cell, cell);
+  }
+}
+
+
+6. Короткий висновок
+--------------------
+
+Що потрібно                      | Найкращий вибір
+---------------------------------|------------------------------
+Максимальна швидкість + контроль | C++ + SDL2/3
+Швидко прототипувати 2D/3D       | Processing або p5.js
+Браузер + інтерактив             | p5.js
+Шахівниця / сітка (найшвидше)    | C++ сирий 2D/1D масив
+Піксельна робота                 | loadPixels (Processing/p5)
+                                 | або прямий доступ до текстури (SDL)
+
+
+Додаткові корисні команди
+-------------------------
+
+C++ / SDL2:
+  SDL_Init, SDL_CreateWindow, SDL_CreateRenderer
+  SDL_SetRenderDrawColor, SDL_RenderClear, SDL_RenderPresent
+  SDL_RenderDrawPoint, SDL_RenderDrawLine, SDL_RenderFillRect
+  SDL_LockTexture, SDL_UnlockTexture
+  SDL_PollEvent, SDL_Quit
+
+Processing:
+  size(), background(), fill(), stroke(), noStroke()
+  point(), line(), rect(), ellipse(), beginShape(), vertex(), endShape()
+  loadPixels(), updatePixels(), pixels[]
+  translate(), rotate(), scale(), pushMatrix(), popMatrix()
+  camera(), box(), sphere()  (у P3D)
+
+p5.js:
+  createCanvas(), background(), fill(), stroke(), noStroke()
+  point(), line(), rect(), ellipse(), beginShape(), vertex(), endShape()
+  loadPixels(), updatePixels(), pixels[]
+  translate(), rotate(), scale(), push(), pop()
+  camera(), box(), sphere()  (у WEBGL)
+  createGraphics(), image()
+
+Кінець файлу.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+DroidScript і AGK (App Game Kit)
+================================
+УСІ ОСНОВНІ КОМАНДИ / КОНСТРУКЦІЇ
+для 2D / 3D, шахового перебору, пікселів, шляхів і найшвидших даних
+
+
+1. Базові конструкції мови (if / for / типи)
+-------------------------------------------
+
+Конструкція          | DroidScript (JavaScript)              | AGK (Tier 1 Script)
+---------------------|---------------------------------------|------------------------------------
+if                   | if (cond) { }                         | if cond
+                     |                                       |   ...
+                     |                                       | endif
+                     |                                       | (або if cond then ...)
+for                  | for (let i=0; i<n; i++) { }            | for i = 0 to 7
+                     |                                       |   ...
+                     |                                       | next i
+цикл "поки"          | while (cond) { }                      | while cond
+                     |                                       |   ...
+                     |                                       | endwhile
+нескінченний цикл    | while(true) { }                       | do
+                     |                                       |   ...
+                     |                                       | loop
+int                  | let x = 5;  (число)                   | x as integer = 5
+float                | let x = 3.14;                         | x as float = 3.14
+рядок                | let s = "text";                       | s as string = "text"
+масив 1D             | let a = [0,0,0,0,0,0,0,0];            | dim a[7] as integer
+масив 2D (шахівниця) | let board = Array(8).fill().map(      | dim board[7,7] as integer
+                     |   () => Array(8).fill(0));            | (індекси від 0)
+двовимірний цикл     | for(let y=0; y<8; y++)                | for y = 0 to 7
+                     |   for(let x=0; x<8; x++) { ... }      |   for x = 0 to 7
+                     |                                       |     ...
+                     |                                       |   next x
+                     |                                       | next y
+
+Найшвидша ітерація по шахівниці (8×8):
+- AGK: dim board[7,7] as integer + вкладені for — дуже швидко (нативний код)
+- DroidScript: звичайний JS-масив — повільніше, бо інтерпретатор
+
+
+2. Графіка: точка, лінія, прямокутник, пікселі (2D)
+---------------------------------------------------
+
+Дія                  | DroidScript                              | AGK
+---------------------|------------------------------------------|------------------------------------
+створення полотна    | img = app.CreateImage(null, w, h);       | (малюєш прямо на екран або в image)
+точка (pixel)        | img.DrawPoint(x, y);                     | DrawLine(x, y, x, y, color, color)
+                     |                                          | (або власна функція Plot через sprite/memblock)
+лінія                | img.DrawLine(x1, y1, x2, y2);            | DrawLine(x1, y1, x2, y2, col1, col2)
+прямокутник          | img.DrawRectangle(x1, y1, x2, y2);       | DrawBox(x1, y1, x2, y2, c1,c2,c3,c4, filled)
+коло                 | img.DrawCircle(x, y, radius);            | DrawEllipse(x, y, rx, ry, col1, col2, filled)
+колір малювання       | img.SetPaintColor("#ff0000");            | color = MakeColor(r, g, b)
+                     | img.SetPaintStyle("Fill" / "Line");      |
+оновлення            | img.Update();                            | Sync()
+текст                | img.DrawText("Hello", x, y);             | Print("Hello") або CreateText
+спрайти              | (через Image + DrawImage)                | CreateSprite(imgID)
+                     |                                          | SetSpritePosition(id, x, y)
+                     |                                          | SetSpriteSize(id, w, h)
+
+Піксельна робота:
+DroidScript:
+  color = img.GetPixelColor(x, y);          // повертає [r,g,b]
+  data  = img.GetPixelData("RawBase64", left, top, width, height);
+  img.SetPixelData(base64data, width, height);
+
+AGK:
+  Немає прямого loadPixels як у Processing.
+  Варіанти:
+  - DrawLine довжиною 1 піксель
+  - Memblock + SetMemblockByte (найшвидше для масового запису)
+  - Масив спрайтів 1×1 (повільно)
+  - SetRenderToImage + малювання
+
+
+beginPath / vertex:
+- DroidScript: немає (малюєш окремими DrawLine / DrawRectangle)
+- AGK: немає (теж immediate-mode: DrawLine, DrawBox тощо)
+
+
+3. 3D
+-----
+
+DroidScript:
+- Немає нативного високорівневого 3D API
+- Можна використовувати WebView + Three.js / Babylon.js
+- Або GLView (експериментально / через плагіни)
+
+AGK (повноцінний 3D):
+  CreateObjectBox(width, height, depth)
+  CreateObjectSphere(diameter, rows, columns)
+  CreateObjectCone(height, diameter, segments)
+  CreateObjectPlane(width, height)
+  CreateObjectCylinder(...)
+  SetObjectPosition(id, x, y, z)
+  SetObjectRotation(id, x, y, z)
+  SetObjectScale(id, x, y, z)
+  SetObjectImage(id, imageID, stage)
+  SetObjectColor(id, r, g, b, a)
+  SetCameraPosition(1, x, y, z)
+  SetCameraLookAt(1, x, y, z, roll)
+  RotateObjectLocalX/Y/Z(id, angle)
+  MoveObjectLocalX/Y/Z(id, amount)
+
+
+4. Найшвидші дані для шахівниці / сітки
+---------------------------------------
+
+Задача                        | Найшвидше рішення                          | Середовище
+------------------------------|--------------------------------------------|------------------
+8×8 шахівниця (цілі)          | dim board[7,7] as integer                  | AGK
+Велика сітка                  | dim data[width*height] as integer          | AGK (1D краще)
+Пікселі (масовий запис)       | Memblock + SetMemblockByte                 | AGK
+Зручність + пікселі           | Image + GetPixelColor / SetPixelData       | DroidScript
+У браузері / Android JS       | звичайний JS Array / Uint32Array           | DroidScript
+
+Рекомендація:
+- Максимальна швидкість → AGK + dim масиви + Memblock
+- Зручність на Android → DroidScript + CreateImage
+
+
+5. Мінімальні приклади «шахівниця»
+----------------------------------
+
+DroidScript:
+
+function OnStart() {
+  lay = app.CreateLayout("Linear", "VCenter,FillXY");
+  img = app.CreateImage(null, 1, 1);
+  lay.AddChild(img);
+  app.AddLayout(lay);
+
+  var cell = 1/8;
+  for (var y = 0; y < 8; y++) {
+    for (var x = 0; x < 8; x++) {
+      if ((x + y) % 2 === 0)
+        img.SetPaintColor("#F0D9B5");
+      else
+        img.SetPaintColor("#B58863");
+      img.DrawRectangle(x*cell, y*cell, (x+1)*cell, (y+1)*cell);
+    }
+  }
+  img.Update();
+}
+
+
+AGK:
+
+dim board[7,7] as integer
+cell as integer = 64   // розмір клітинки в пікселях
+
+for y = 0 to 7
+  for x = 0 to 7
+    if mod(x + y, 2) = 0
+      color = MakeColor(240, 217, 181)
+    else
+      color = MakeColor(181, 136, 99)
+    endif
+    DrawBox(x*cell, y*cell, (x+1)*cell, (y+1)*cell, color, color, color, color, 1)
+  next x
+next y
+
+do
+  Sync()
+loop
+
+
+6. Короткий висновок
+--------------------
+
+Що потрібно                      | Найкращий вибір
+---------------------------------|------------------------------
+Максимальна швидкість (ігри)     | AGK
+Швидкий прототип на Android      | DroidScript
+Шахівниця / сітка (найшвидше)    | AGK dim board[7,7]
+Піксельна робота                 | DroidScript Get/SetPixelData
+                                 | або AGK Memblock
+3D                               | AGK (нативно)
+2D-спрайти + фізика              | AGK
+Простий UI + малювання           | DroidScript
+
+
+Додаткові корисні команди
+-------------------------
+
+DroidScript:
+  app.CreateLayout, app.CreateImage, app.AddLayout
+  img.SetPaintColor, img.SetPaintStyle, img.SetLineWidth
+  img.DrawPoint, DrawLine, DrawRectangle, DrawCircle, DrawText, DrawImage
+  img.GetPixelColor, GetPixelData, SetPixelData, Update, Save
+  app.CreateButton, CreateText, CreateWebView тощо
+
+AGK:
+  SetVirtualResolution, SetSyncRate, Sync
+  LoadImage, CreateSprite, SetSpritePosition, SetSpriteSize, SetSpriteColor
+  DrawLine, DrawBox, DrawEllipse, Print
+  CreateObjectBox/Sphere/..., SetObjectPosition/Rotation/Scale
+  SetCameraPosition, SetCameraLookAt
+  dim, for...next, if...endif, do...loop
+  MakeColor, ScreenFPS, GetPointerX/Y
+
+
+Кінець файлу.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Pascal NIDE, Python (DroidScript), Rust, TScript / True BASIC, PHP, HTML/Canvas, Delphi (FireMonkey + ARC)
+==========================================================================================================
+УСІ ОСНОВНІ КОМАНДИ / КОНСТРУКЦІЇ
+для 2D / 3D, шахового перебору, пікселів, шляхів і найшвидших даних
+
+
+1. Базові конструкції мови (if / for / типи)
+-------------------------------------------
+
+Мова / Середовище     | if / for                                      | Типи / масиви
+----------------------|-----------------------------------------------|------------------------------------------
+Pascal (NIDE)         | if cond then ... else ...;                    | Integer, Real, Boolean
+                      | for i := 0 to 7 do ...;                       | array[0..7, 0..7] of Integer;
+Python (DroidScript)  | if cond:                                      | int / float (динамічні)
+                      | for y in range(8):                            | board = [[0]*8 for _ in range(8)]
+                      |   for x in range(8):                          |
+Rust                  | if cond { }                                   | i32, f32, bool
+                      | for y in 0..8 {                               | let mut board = [[0i32; 8]; 8];
+                      |   for x in 0..8 { } }                         | або Vec / ndarray
+TScript (teaching)    | if (cond) { }                                 | динамічні + typed
+                      | for (var i=0; i<8; i++) { }                   | arrays
+True BASIC            | IF cond THEN ...                              | числові, рядкові
+                      | FOR i = 0 TO 7 ... NEXT i                     | MAT (матриці)
+PHP                   | if ($cond) { }                                | int, float, array
+                      | for ($y=0; $y<8; $y++) { }                    | $board = array_fill(0,8, array_fill(0,8,0));
+HTML + JS             | if (cond) { }                                 | Number, Array
+                      | for (let y=0; y<8; y++) { }                   | board = Array(8).fill().map(()=>Array(8).fill(0))
+Delphi (Object Pascal)| if cond then ... else ...;                    | Integer, Single/Double, Boolean
+                      | for i := 0 to 7 do ...;                       | array[0..7, 0..7] of Integer;
+                      | (ARC у старих mobile-компіляторах)            | TArray<T>, dynamic arrays
+
+
+Найшвидша ітерація по шахівниці (8×8):
+- Rust / Delphi / Pascal → статичні 2D-масиви або 1D [y*8 + x]
+- Python / PHP / JS → звичайні списки/масиви (повільніше)
+- Найкращий cache locality завжди 1D-масив
+
+
+2. Графіка 2D: точка, лінія, прямокутник, пікселі, шляхи
+-------------------------------------------------------
+
+Мова / Середовище     | Точка / Лінія / Rect                          | Пікселі / Path
+----------------------|-----------------------------------------------|------------------------------------------
+Pascal NIDE           | Обмежена (консоль + Android API)              | Майже немає високорівневої графіки
+                      | Можна через Java-мости                        | (більше для навчання алгоритмів)
+Python (DroidScript)  | img.DrawPoint(x, y)                           | img.GetPixelColor(x, y)
+                      | img.DrawLine(x1,y1,x2,y2)                     | img.GetPixelData / SetPixelData
+                      | img.DrawRectangle(...)                        | (base64 Raw)
+                      | img.SetPaintColor(...)                        | Немає beginPath (immediate mode)
+Rust                  | sdl2 / pixels / softbuffer / wgpu             | image crate, framebuffer
+                      | canvas.draw_point / line / rect               | Прямий доступ до &[u8] або Vec<u32>
+                      | (залежить від crate)                          | Path через lyon / kurbo / wgpu
+TScript               | canvas graphics (game of life, 3D cube demos) | Є canvas API у середовищі
+True BASIC            | PLOT, DRAW, BOX, CIRCLE (старі команди)       | Обмежено
+PHP                   | imagesetpixel($im, x, y, $col)                | imagecolorat / imagesetpixel
+                      | imageline, imagefilledrectangle               | GD / Imagick
+                      |                                               | Немає path як у canvas
+HTML + Canvas         | ctx.fillRect / strokeRect                     | ctx.getImageData / putImageData
+                      | ctx.beginPath(); ctx.moveTo(); ctx.lineTo();  | pixels = imageData.data (Uint8ClampedArray)
+                      | ctx.stroke(); ctx.fill();                     | ctx.beginPath + vertex-like (lineTo)
+Delphi FireMonkey     | Canvas.DrawLine(P1, P2, opacity)               | Bitmap.Canvas або TBitmap pixels
+                      | Canvas.FillRect / DrawRect                    | Bitmap.Map / ScanLine (старий VCL)
+                      | Canvas.DrawEllipse                            | Path: TPathData + DrawPath / FillPath
+                      | Stroke.Kind := TBrushKind.Solid;              | BeginScene / EndScene обов’язково
+
+
+3. 3D
+-----
+
+- Pascal NIDE          : майже немає
+- Python DroidScript   : через WebView + Three.js / Babylon
+- Rust                 : wgpu, glium, three-d, bevy (повний рушій)
+- TScript              : є демо 3D cube на canvas
+- PHP                  : немає (сервер)
+- HTML                 : WebGL / Three.js / Babylon.js
+- Delphi               : FireMonkey 3D (TViewport3D, TDummy, TCamera, TLight, TMesh, TCube тощо)
+                         ARC використовувався в старих mobile-компіляторах (iOS/Android)
+
+
+4. Найшвидші дані для шахівниці / сітки
+---------------------------------------
+
+Задача                        | Найшвидше рішення                          | Мова
+------------------------------|--------------------------------------------|------------------
+8×8 цілі                      | [[T; 8]; 8] або [T; 64]                    | Rust / Delphi / Pascal
+Велика сітка                  | Vec<u32> / array of Integer (1D)           | Rust / Delphi
+Пікселі (масовий запис)       | Прямий буфер (Vec<u8>, ScanLine, ImageData)| Rust / Delphi / HTML
+Зручність                     | list of lists / array                     | Python / PHP / JS
+Android зручність             | DroidScript Image + Get/SetPixelData       | Python/JS DroidScript
+
+
+5. Мінімальні приклади «шахівниця»
+----------------------------------
+
+Python (DroidScript):
+
+def OnStart():
+    lay = app.CreateLayout("Linear", "VCenter,FillXY")
+    img = app.CreateImage(None, 1, 1)
+    lay.AddChild(img)
+    app.AddLayout(lay)
+    cell = 1.0 / 8
+    for y in range(8):
+        for x in range(8):
+            if (x + y) % 2 == 0:
+                img.SetPaintColor("#F0D9B5")
+            else:
+                img.SetPaintColor("#B58863")
+            img.DrawRectangle(x*cell, y*cell, (x+1)*cell, (y+1)*cell)
+    img.Update()
+
+
+Rust (псевдо + pixels/sdl2 ідея):
+
+let mut board = [[0u8; 8]; 8];
+for y in 0..8 {
+    for x in 0..8 {
+        board[y][x] = if (x + y) % 2 == 0 { 0 } else { 1 };
+        // далі малювати через framebuffer[y * width + x] = color;
+    }
+}
+
+
+HTML Canvas:
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const cell = canvas.width / 8;
+for (let y = 0; y < 8; y++) {
+  for (let x = 0; x < 8; x++) {
+    ctx.fillStyle = ((x + y) % 2 === 0) ? '#F0D9B5' : '#B58863';
+    ctx.fillRect(x * cell, y * cell, cell, cell);
+  }
+}
+
+
+Delphi FireMonkey (спрощено):
+
+Canvas.BeginScene;
+try
+  for y := 0 to 7 do
+    for x := 0 to 7 do
+    begin
+      if (x + y) mod 2 = 0 then
+        Canvas.Fill.Color := TAlphaColors.White
+      else
+        Canvas.Fill.Color := TAlphaColors.Gray;
+      Canvas.FillRect(RectF(x*cell, y*cell, (x+1)*cell, (y+1)*cell), 0, 0, AllCorners, 1);
+    end;
+finally
+  Canvas.EndScene;
+end;
+
+
+PHP (GD):
+
+$im = imagecreatetruecolor(512, 512);
+$light = imagecolorallocate($im, 240, 217, 181);
+$dark  = imagecolorallocate($im, 181, 136, 99);
+$cell = 64;
+for ($y = 0; $y < 8; $y++) {
+  for ($x = 0; $x < 8; $x++) {
+    $col = (($x + $y) % 2 == 0) ? $light : $dark;
+    imagefilledrectangle($im, $x*$cell, $y*$cell, ($x+1)*$cell-1, ($y+1)*$cell-1, $col);
+  }
+}
+imagepng($im, 'chess.png');
+
+
+6. Короткий висновок по швидкості і зручності
+---------------------------------------------
+
+Що потрібно                      | Найкращий вибір
+---------------------------------|------------------------------
+Максимальна швидкість            | Rust (або Delphi/Pascal native)
+Android + швидкий прототип       | Python / JS у DroidScript
+Браузер                          | HTML Canvas + JS
+Серверна генерація зображень     | PHP + GD / Imagick
+Навчання алгоритмів              | Pascal NIDE / TScript
+Повноцінний GUI + 3D на мобільному| Delphi FireMonkey
+Сучасний 3D / ігри               | Rust (Bevy / wgpu) або HTML + Three.js
+
+
+Додаткові примітки
+------------------
+- Pascal NIDE — переважно консольний інтерпретатор + обмежений доступ до Android API. Не орієнтований на серйозну графіку.
+- TScript — навчальна мова з вбудованим canvas (є демо Game of Life і 3D cube).
+- True BASIC — класична мова з PLOT/DRAW, зараз рідко використовується для сучасної графіки.
+- Delphi ARC — Automatic Reference Counting був у мобільних компіляторах (до переходу на інші моделі пам’яті).
+- Rust — найкращий вибір, коли потрібна максимальна швидкість і контроль пам’яті.
+- У всіх випадках для великих сіток/пікселів використовуйте 1D-масив (index = y * width + x).
+
+
+Кінець файлу.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   
